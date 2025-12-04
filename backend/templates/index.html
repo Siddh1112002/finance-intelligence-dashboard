@@ -1,0 +1,298 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Finance Dashboard</title>
+
+    <link rel="stylesheet" href="/static/style.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+
+<body>
+
+<div class="page-bg">
+  <div class="container">
+
+    <header class="header">
+        <div>
+            <h1>Finance Intelligence Dashboard</h1>
+            <p class="subtitle">
+                Track spending, understand behaviour, and get smart insights.
+            </p>
+        </div>
+    </header>
+
+    <!-- KPI Cards -->
+    <section class="section">
+        <div class="kpi-grid">
+            <div class="kpi-card">
+                <span class="kpi-label">Total Spent</span>
+                <span class="kpi-value">&#8377;{{ "%.2f"|format(total_spent) }}</span>
+            </div>
+            <div class="kpi-card">
+                <span class="kpi-label">Average Per Day</span>
+                <span class="kpi-value">&#8377;{{ "%.2f"|format(avg_daily) }}</span>
+            </div>
+            <div class="kpi-card">
+                <span class="kpi-label">Today&apos;s Spend</span>
+                <span class="kpi-value">&#8377;{{ "%.2f"|format(today_spent) }}</span>
+            </div>
+            <div class="kpi-card">
+                <span class="kpi-label">Forecast (Next Month)</span>
+                <span class="kpi-value">&#8377;{{ "%.2f"|format(forecast_next) }}</span>
+            </div>
+            <div class="kpi-card kpi-score">
+                <span class="kpi-label">Financial Health</span>
+                <span class="kpi-value">{{ health_score }}/100</span>
+                <div class="health-bar">
+                    <div class="health-bar-fill" style="width: {{ health_score }}%;"></div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Top row: Add Expense + Filters -->
+    <section class="section two-column">
+        <div class="column">
+            <h2 class="section-title">Add Expense</h2>
+            <p class="section-subtitle">Descriptions are auto-categorized.</p>
+            <form method="post" action="/add-expense" class="expense-form">
+                <input type="number" name="amount" placeholder="Amount" step="0.01" required>
+                <input type="text" name="description" placeholder="Description (pizza, uber, clothes...)" required>
+                <button type="submit">Add</button>
+            </form>
+        </div>
+
+        <div class="column">
+            <h2 class="section-title">Filter & Export</h2>
+            <p class="section-subtitle">Drill down by date range or category, or export the current view as CSV.</p>
+            <div class="filter-row">
+                <form method="get" action="/" class="filter-form">
+                    <label>From</label>
+                    <input type="date" name="from_date" value="{{ from_date }}">
+                    <label>To</label>
+                    <input type="date" name="to_date" value="{{ to_date }}">
+                    <label>Category</label>
+                    <select name="category_filter">
+                        <option value="">All</option>
+                        {% for c in category_options %}
+                        <option value="{{ c }}" {% if c == category_filter %}selected{% endif %}>{{ c }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit">Apply</button>
+                    <button type="button" class="ghost-btn" onclick="window.location='/'">Clear</button>
+                </form>
+
+                <div class="export-group">
+                    <a href="/export?from_date={{ from_date }}&to_date={{ to_date }}&category_filter={{ category_filter }}" class="export-btn">
+                        Download CSV
+                    </a>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Insights -->
+    <section class="section">
+        <h2 class="section-title">Insights</h2>
+        <div class="insights-box">
+            {% if insights %}
+                {% for i in insights %}
+                    <p>• {{ i }}</p>
+                {% endfor %}
+            {% else %}
+                <p>No insights yet. Add more expenses to see analysis.</p>
+            {% endif %}
+        </div>
+    </section>
+
+    <!-- Charts -->
+    <section class="section">
+        <h2 class="section-title">Spending Overview</h2>
+        <div class="charts-row">
+            <div class="chart-card">
+                <div class="chart-header">
+                    <span>Daily Spending Trend</span>
+                </div>
+                <div class="chart-body">
+                    <canvas id="dailyChart"></canvas>
+                </div>
+            </div>
+
+            <div class="chart-card">
+                <div class="chart-header">
+                    <span>Spending by Category</span>
+                </div>
+                <div class="chart-body">
+                    <canvas id="categoryChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Analytics: Health + Behaviour + Bills + Subscriptions -->
+    <section class="section analytics-grid">
+        <div class="analytics-card">
+            <h2 class="section-title">Financial Health Score</h2>
+            <p>Your current financial health score is <strong>{{ health_score }}/100</strong>.</p>
+            <ul>
+                {% for r in health_factors %}
+                <li>{{ r }}</li>
+                {% endfor %}
+            </ul>
+        </div>
+
+        <div class="analytics-card">
+            <h2 class="section-title">Spending Behaviour Profile</h2>
+            <p><strong>Profile:</strong> {{ behavior_label }}</p>
+            <ul>
+                {% for b in behavior_details %}
+                <li>{{ b }}</li>
+                {% endfor %}
+            </ul>
+        </div>
+
+        <div class="analytics-card">
+            <h2 class="section-title">Bill Shifting Alerts</h2>
+            {% if bill_shifts %}
+                <ul>
+                {% for s in bill_shifts %}
+                    <li>
+                        <strong>{{ s.description }}</strong> ({{ s.category }}) –
+                        payment day varies between {{ s.min_day }} and {{ s.max_day }}
+                        of the month (shift of {{ s.shift_days }} days).
+                    </li>
+                {% endfor %}
+                </ul>
+            {% else %}
+                <p>No significant bill date shifts detected yet.</p>
+            {% endif %}
+        </div>
+
+        <div class="analytics-card">
+            <h2 class="section-title">Detected Subscriptions</h2>
+            {% if subscriptions %}
+                <ul class="subs-list">
+                    {% for s in subscriptions %}
+                        <li>
+                            <strong>{{ s.description }}</strong>
+                            ({{ s.category }}) – approx Rs. {{ "%.2f"|format(s.avg_amount) }} per month,
+                            observed {{ s.times }} times.
+                        </li>
+                    {% endfor %}
+                </ul>
+            {% else %}
+                <p>No recurring subscriptions detected yet.</p>
+            {% endif %}
+        </div>
+    </section>
+
+    <!-- Table -->
+    <section class="section">
+        <div class="section-header-row">
+            <div>
+                <h2 class="section-title">All Expenses</h2>
+                <p class="section-caption">
+                    {{ expense_count }} record{% if expense_count != 1 %}s{% endif %} in the current view.
+                </p>
+            </div>
+            <button type="button"
+                    class="danger-outline-btn"
+                    onclick="if(confirm('This will remove all expenses from the database. Continue?')) window.location='/clear-all';">
+                Clear All Data
+            </button>
+        </div>
+        <div class="table-wrapper">
+            <table>
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Amount</th>
+                        <th>Category</th>
+                        <th>Description</th>
+                        <th>Date</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                {% for e in expenses %}
+                    <tr>
+                        <td>{{ e[0] }}</td>
+                        <td>&#8377;{{ e[1] }}</td>
+                        <td>{{ e[2] }}</td>
+                        <td>{{ e[3] }}</td>
+                        <td>{{ e[4] }}</td>
+                        <td>
+                            <a href="/delete-expense/{{ e[0] }}?from_date={{ from_date }}&to_date={{ to_date }}&category_filter={{ category_filter }}"
+                               class="delete-link"
+                               onclick="return confirm('Delete this expense?');">
+                                Delete
+                            </a>
+                        </td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+  </div>
+</div>
+
+<script>
+// Data injected by backend (already JSON strings)
+let dl = {{ daily_labels | safe }};
+let dv = {{ daily_values | safe }};
+let cl = {{ category_labels | safe }};
+let cv = {{ category_values | safe }};
+
+// Daily line chart
+const dailyCtx = document.getElementById("dailyChart").getContext("2d");
+new Chart(dailyCtx, {
+    type: "line",
+    data: {
+        labels: dl,
+        datasets: [{
+            label: "Daily Spend",
+            data: dv,
+            borderColor: "#2563eb",
+            backgroundColor: "rgba(37,99,235,0.12)",
+            tension: 0.3,
+            fill: true,
+            pointRadius: 2.5
+        }]
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+            y: { beginAtZero: true }
+        },
+        plugins: {
+            legend: { display: false }
+        }
+    }
+});
+
+// Category pie chart
+const catCtx = document.getElementById("categoryChart").getContext("2d");
+new Chart(catCtx, {
+    type: "pie",
+    data: {
+        labels: cl,
+        datasets: [{
+            data: cv
+        }]
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+            legend: { position: "bottom" }
+        }
+    }
+});
+</script>
+
+</body>
+</html>
